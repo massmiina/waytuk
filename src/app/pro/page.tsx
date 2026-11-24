@@ -1,25 +1,18 @@
 'use client';
 
 import React from 'react';
-import { useMarket } from '@/contexts/MarketContext';
 import { 
   Shield, 
   Image as ImageIcon, 
   Zap, 
-  Star, 
-  ChevronRight, 
   Check,
   Crown,
-  TrendingUp,
-  Layout
+  TrendingUp
 } from 'lucide-react';
-import Link from 'next/link';
 
 export default function ProPage() {
-  const { currentUser, isLoading: isProfileLoading } = useMarket();
   const [userCount, setUserCount] = React.useState<number>(0);
   const [isLimitedOffer, setIsLimitedOffer] = React.useState(true);
-  const [isLoading, setIsLoading] = React.useState(false);
 
   React.useEffect(() => {
     fetch('/api/stats/user-count')
@@ -34,68 +27,6 @@ export default function ProPage() {
         setIsLimitedOffer(true);
       });
   }, []);
-
-  const handleSubscribe = async () => {
-    if (!currentUser) {
-      alert("Veuillez vous connecter pour activer le mode Pro.");
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const callSubscribe = async () => {
-        const res = await fetch('/api/user/subscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            userId: currentUser.id,
-            email: currentUser.email,
-            name: currentUser.name
-          })
-        });
-        if (res.ok) {
-          window.location.href = '/compte?success=pro_activated';
-        } else {
-          const data = await res.json();
-          alert(`Erreur: ${data.error || "L'activation a échoué"}`);
-        }
-      };
-
-      // Logic toggle based on user count
-      if (isLimitedOffer) {
-        await callSubscribe();
-      } else {
-        const res = await fetch('/api/checkout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            userId: currentUser.id,
-            email: currentUser.email,
-            name: currentUser.name
-          })
-        });
-        
-        const data = await res.json();
-
-        if (res.ok) {
-          window.location.href = data.url;
-        } else {
-          // If the server says it's actually free, then do the free activation!
-          if (data.error && data.error.includes('gratuit')) {
-            console.log("Redirecting to free activation as per server instruction...");
-            await callSubscribe();
-          } else {
-            alert(`Erreur Stripe: ${data.error || "Impossible d'ouvrir le paiement"}`);
-          }
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      alert("Une erreur est survenue. Veuillez réessayer.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
