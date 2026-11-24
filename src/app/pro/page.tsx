@@ -208,26 +208,14 @@ export default function ProPage() {
                     <span className="text-slate-400 font-bold ml-1">/ mois</span>
                   </div>
                   <p className="text-sm text-slate-500 mb-8 px-6 italic">
-                    {isLimitedOffer 
-                      ? "Gratuit pour les 1000 premiers membres. Profitez-en !" 
-                      : "Annulable à tout moment. Sans engagement longue durée."}
+                    L&apos;abonnement PRO sera disponible très prochainement.
                   </p>
                   
                   <button 
-                    onClick={handleSubscribe}
-                    disabled={isLoading || isProfileLoading}
-                    className={`w-full py-5 rounded-2xl font-black uppercase text-xs tracking-[0.2em] shadow-xl transition-all duration-300 transform active:scale-95 flex items-center justify-center gap-3 ${
-                      (isLoading || isProfileLoading) ? 'bg-slate-400 cursor-not-allowed' : 'bg-glacier text-white shadow-glacier/25 hover:bg-slate-900 hover:shadow-slate-900/20'
-                    }`}
+                    disabled={true}
+                    className="w-full py-5 rounded-2xl font-black uppercase text-xs tracking-[0.2em] shadow-lg bg-slate-200 text-slate-500 cursor-not-allowed flex items-center justify-center gap-3"
                   >
-                    {(isLoading || isProfileLoading) ? (
-                      <>
-                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                        <span>{isProfileLoading ? "Chargement du profil..." : "Activation..."}</span>
-                      </>
-                    ) : (
-                      isLimitedOffer ? "Activer mon offre Pro" : "Passer au Pro maintenant"
-                    )}
+                    Abonnement PRO bientôt disponible
                   </button>
                   
                   <div className="mt-6 flex flex-col gap-3">

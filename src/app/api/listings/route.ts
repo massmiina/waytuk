@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from 'next/server';
 import { db } from '@/lib/db';
 import { z } from 'zod';
 import { checkListingModeration } from '@/lib/moderation';
+import { auth } from '@clerk/nextjs/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,9 +11,9 @@ const listingSchema = z.object({
   title: z.string().min(3, "Le titre doit faire au moins 3 caractères"),
   description: z.string().min(10, "La description doit faire au moins 10 caractères"),
   price: z.number().positive("Le prix doit être positif"),
-  category: z.string(),
-  location: z.string(),
-  sellerId: z.string(),
+  category: z.string().min(1, "La catégorie est obligatoire"),
+  location: z.string().min(1, "La localisation est obligatoire"),
+  sellerId: z.string().optional(), // Ignoré côté serveur au profit de la session Clerk
   images: z.array(z.string()).default([]),
   details: z.object({}).passthrough().optional(),
 });
@@ -27,7 +28,24 @@ export async function GET(request: NextRequest) {
     const minPrice = searchParams.get('minPrice');
     const maxPrice = searchParams.get('maxPrice');
     const location = searchParams.get('location');
-    const status = searchParams.get('status') || 'ACTIVE';
+    // Sécurité stricte du statut :
+    // Pour le public et les utilisateurs normaux, le statut est STRICTEMENT forcé à 'ACTIVE'.
+    // Seul un administrateur connecté est autorisé à interroger un statut différent (ex: PENDING_REVIEW, ALL).
+    let targetStatus: string | undefined = 'ACTIVE';
+    const requestedStatus = searchParams.get('status');
+
+    if (requestedStatus && requestedStatus !== 'ACTIVE') {
+      const { userId: authUserId } = await auth();
+      const isAdmin = authUserId 
+        ? (await db.user.findUnique({ where: { id: authUserId }, select: { role: true } }))?.role === 'ADMIN' 
+        : false;
+
+      if (isAdmin) {
+        targetStatus = requestedStatus === 'ALL' ? undefined : requestedStatus;
+      } else {
+        targetStatus = 'ACTIVE';
+      }
+    }
 
     const limit = parseInt(searchParams.get('limit') || '12');
     const page = parseInt(searchParams.get('page') || '1');
@@ -35,7 +53,7 @@ export async function GET(request: NextRequest) {
 
     // Construction de la requête Prisma
     const where: any = {
-      status: status === 'ALL' ? undefined : status,
+      ...(targetStatus ? { status: targetStatus } : {}),
     };
 
     if (q) {
@@ -110,11 +128,18 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: Request) {
   try {
-    const rawData = await request.json();
-    console.log('--- POST LISTING ATTEMPT ---');
-    console.log('Received Data:', JSON.stringify(rawData, null, 2));
-    
-    // Validation avec Zod
+    // 1. Authentification obligatoire via Clerk (aucun utilisateur anonyme ne peut publier)
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: 'Unauthorized: Connexion requise' }, { status: 401 });
+    }
+
+    const rawData = await request.json().catch(() => null);
+    if (!rawData) {
+      return NextResponse.json({ error: 'Corps de requête invalide' }, { status: 400 });
+    }
+
+    // 2. Validation Zod des données
     const validated = listingSchema.safeParse(rawData);
     
     if (!validated.success) {
@@ -127,42 +152,41 @@ export async function POST(request: Request) {
 
     const { data } = validated;
 
-    // --- SECURITY CHECK: Photo limits based on Pro status ---
-    console.log('Checking user existence for ID:', data.sellerId);
-    const user = await db.user.findUnique({ where: { id: data.sellerId } });
+    // 3. L'auteur de l'annonce est OBLIGATOIREMENT l'utilisateur authentifié (sellerId du body écrasé)
+    const sellerId = userId;
+
+    // 4. Vérification d'existence et contrôle anti-bannissement
+    const user = await db.user.findUnique({ where: { id: sellerId } });
     
     if (!user) {
-      console.warn(`Listing creation attempt for non-existent user: ${data.sellerId}`);
+      console.warn(`Listing creation attempt for non-existent user: ${sellerId}`);
       return NextResponse.json({ error: 'Utilisateur introuvable.' }, { status: 404 });
     }
 
-    if ((user as any).isBanned) {
-      console.warn(`Banned user attempt: ${data.sellerId}`);
+    if (user.isBanned) {
+      console.warn(`Banned user attempt: ${sellerId}`);
       return NextResponse.json({ error: 'Votre compte a été suspendu par un administrateur.' }, { status: 403 });
     }
 
-    console.log('User found. Pro Status:', (user as any).isPro);
-
-    const photoLimit = (user as any).isPro ? 10 : 3;
+    // 5. Contrôle des quotas de photos selon le statut PRO (3 photos gratuit, 10 photos PRO)
+    const photoLimit = user.isPro ? 10 : 3;
     if (data.images.length > photoLimit) {
       console.warn(`Photo limit exceeded: ${data.images.length} > ${photoLimit}`);
       return NextResponse.json({ 
-        error: `Limite de photos dépassée. Les membres ${(user as any).isPro ? 'Pro' : 'Classiques'} sont limités à ${photoLimit} photos.` 
+        error: `Limite de photos dépassée. Les membres ${user.isPro ? 'Pro' : 'Classiques'} sont limités à ${photoLimit} photos.` 
       }, { status: 403 });
     }
 
-    // --- AUTOMATED MODERATION SCAN ---
+    // 6. Scan de modération automatisé
     const moderation = checkListingModeration(data.title, data.description, data.price);
     const initialStatus = moderation.isSuspicious ? 'PENDING_REVIEW' : 'ACTIVE';
     
-    // Enriching details with moderation metadata if flagged
     const finalDetails = {
       ...(data.details || {}),
       ...(moderation.isSuspicious ? { moderationReasons: moderation.reasons } : {})
     };
-    // ---------------------------------
 
-    console.log('Creating listing in database... Status:', initialStatus);
+    // 7. Enregistrement en base de données
     const created = await db.listing.create({
       data: {
         title: data.title,
@@ -172,12 +196,12 @@ export async function POST(request: Request) {
         location: data.location,
         images: JSON.stringify(data.images),
         details: JSON.stringify(finalDetails),
-        sellerId: data.sellerId,
+        sellerId: sellerId,
         status: initialStatus
       } as any
     });
 
-    console.log('Listing created successfully with ID:', created.id, 'Status:', created.status);
+    console.log(`✅ [Listings POST] Annonce créée : ${created.id} par l'utilisateur : ${sellerId} (Statut: ${created.status})`);
 
     return NextResponse.json({
       ...created,
