@@ -67,90 +67,125 @@ export async function POST(request: Request) {
 
     const data = await request.json().catch(() => null);
 
-    if (!data || !data.listingId || !data.receiverId || !data.content || typeof data.content !== 'string' || data.content.trim().length === 0) {
-      return NextResponse.json({ error: 'Champs obligatoires manquants ou invalides' }, { status: 400 });
+    if (!data || !data.content || typeof data.content !== 'string' || data.content.trim().length === 0) {
+      return NextResponse.json({ error: 'Le contenu du message est obligatoire' }, { status: 400 });
     }
 
-    // 2. L'expéditeur est IMPÉRATIVEMENT l'utilisateur authentifié (le senderId du body est ignoré)
     const senderId = userId;
-    const receiverId = String(data.receiverId);
 
-    if (senderId === receiverId) {
-      return NextResponse.json({ error: 'Impossible de s\'envoyer un message à soi-même' }, { status: 400 });
-    }
-
-    // 2bis. Vérification du statut de l'expéditeur (anti-bannissement)
+    // 2. Vérification du statut de l'expéditeur (anti-bannissement)
     const sender = await db.user.findUnique({ where: { id: senderId }, select: { isBanned: true } });
     if (sender?.isBanned) {
       return NextResponse.json({ error: 'Votre compte a été suspendu par un administrateur.' }, { status: 403 });
     }
 
-    // 3. Vérification de l'annonce
-    const listing = await db.listing.findUnique({
-      where: { id: String(data.listingId) },
-      select: { id: true, sellerId: true }
-    });
-
-    if (!listing) {
-      return NextResponse.json({ error: 'Annonce introuvable' }, { status: 404 });
-    }
-
-    // 4. Détermination des rôles acheteur/vendeur
-    const sellerId = listing.sellerId;
+    let conversation: { id: string; listingId: string; buyerId: string; sellerId: string } | null = null;
+    let targetListingId: string;
     let buyerId: string;
+    let sellerId: string;
+    let receiverId: string;
 
-    if (senderId === sellerId) {
-      // Le vendeur répond à un acheteur
-      buyerId = receiverId;
+    if (data.conversationId) {
+      // Cas A : conversationId fourni -> Contrôle strict des participants
+      conversation = await db.conversation.findUnique({
+        where: { id: String(data.conversationId) },
+        select: { id: true, listingId: true, buyerId: true, sellerId: true }
+      });
+
+      if (!conversation) {
+        return NextResponse.json({ error: 'Conversation introuvable' }, { status: 404 });
+      }
+
+      // Vérifier que l'utilisateur en est participant (403 sinon)
+      if (senderId !== conversation.buyerId && senderId !== conversation.sellerId) {
+        return NextResponse.json({ error: 'Forbidden: Vous ne participez pas à cette conversation' }, { status: 403 });
+      }
+
+      // Déduire le destinataire (l'autre participant) et ignorer le receiverId du body
+      receiverId = senderId === conversation.buyerId ? conversation.sellerId : conversation.buyerId;
+      targetListingId = conversation.listingId;
+      buyerId = conversation.buyerId;
+      sellerId = conversation.sellerId;
     } else {
-      // L'acheteur contacte le vendeur
+      // Cas B : Nouvelle conversation -> Déclenchée obligatoirement par un acheteur sur une annonce
+      if (!data.listingId) {
+        return NextResponse.json({ error: 'listingId obligatoire si conversationId n\'est pas fourni' }, { status: 400 });
+      }
+
+      const listing = await db.listing.findUnique({
+        where: { id: String(data.listingId) },
+        select: { id: true, sellerId: true }
+      });
+
+      if (!listing) {
+        return NextResponse.json({ error: 'Annonce introuvable' }, { status: 404 });
+      }
+
+      sellerId = listing.sellerId;
+
+      // Le vendeur ne peut pas initier une conversation à l'envers sur sa propre annonce
+      if (senderId === sellerId) {
+        return NextResponse.json({ error: 'Le vendeur ne peut pas initier une conversation sur sa propre annonce' }, { status: 400 });
+      }
+
+      // L'acheteur est impérativement l'utilisateur authentifié
       buyerId = senderId;
-      // Le destinataire doit impérativement être le propriétaire de l'annonce
-      if (receiverId !== sellerId) {
+
+      // Si un receiverId est fourni dans le body pour une nouvelle conversation, il doit correspondre au vendeur
+      if (data.receiverId && String(data.receiverId) !== sellerId) {
         return NextResponse.json({ error: 'Le destinataire doit être le vendeur de cette annonce' }, { status: 400 });
       }
+
+      receiverId = sellerId;
+      targetListingId = listing.id;
     }
 
-    // 5. Contrôle strict de participation : l'utilisateur authentifié DOIT être l'acheteur ou le vendeur
-    if (senderId !== buyerId && senderId !== sellerId) {
-      return NextResponse.json({ error: 'Forbidden: Vous n\'êtes ni acheteur ni vendeur sur cette annonce' }, { status: 403 });
+    if (senderId === receiverId) {
+      return NextResponse.json({ error: 'Impossible de s\'envoyer un message à soi-même' }, { status: 400 });
     }
 
-    // 6. Transaction atomique : création/récupération de la conversation + insertion du message
-    // Prisma upsert génère un "INSERT INTO ... ON CONFLICT DO UPDATE" natif Postgres.
-    // Si une course concurrente exceptionnelle avorte la transaction Postgres, la boucle réessaie
-    // la transaction ENTIÈRE avec un nouveau bloc BEGIN/COMMIT propre.
+    // 3. Transaction atomique : création/récupération de la conversation + insertion du message
     let createdMessage;
     let attempts = 0;
     while (attempts < 2) {
       attempts++;
       try {
         createdMessage = await db.$transaction(async (tx) => {
-          const conversation = await tx.conversation.upsert({
-            where: {
-              listingId_buyerId_sellerId: {
-                listingId: listing.id,
+          let convId = conversation?.id;
+
+          if (!convId) {
+            const upsertedConv = await tx.conversation.upsert({
+              where: {
+                listingId_buyerId_sellerId: {
+                  listingId: targetListingId,
+                  buyerId,
+                  sellerId,
+                }
+              },
+              update: {
+                updatedAt: new Date(),
+              },
+              create: {
+                listingId: targetListingId,
                 buyerId,
                 sellerId,
               }
-            },
-            update: {
-              updatedAt: new Date(),
-            },
-            create: {
-              listingId: listing.id,
-              buyerId,
-              sellerId,
-            }
-          });
+            });
+            convId = upsertedConv.id;
+          } else {
+            await tx.conversation.update({
+              where: { id: convId },
+              data: { updatedAt: new Date() }
+            });
+          }
 
           const message = await tx.message.create({
             data: {
               content: data.content.trim(),
-              conversationId: conversation.id,
+              conversationId: convId,
               senderId,
               receiverId,
-              listingId: listing.id,
+              listingId: targetListingId,
               status: 'UNREAD'
             }
           });

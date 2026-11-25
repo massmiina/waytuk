@@ -11,23 +11,6 @@ import {
 } from 'lucide-react';
 
 export default function ProPage() {
-  const [userCount, setUserCount] = React.useState<number>(0);
-  const [isLimitedOffer, setIsLimitedOffer] = React.useState(true);
-
-  React.useEffect(() => {
-    fetch('/api/stats/user-count')
-      .then(res => res.json())
-      .then(data => {
-        const count = typeof data.count === 'number' ? data.count : 0;
-        setUserCount(count);
-        setIsLimitedOffer(count < 1000);
-      })
-      .catch(() => {
-        // Fallback to local default (true) if count fetch fails
-        setIsLimitedOffer(true);
-      });
-  }, []);
-
   return (
     <div className="min-h-screen bg-background flex flex-col">
       
@@ -43,30 +26,11 @@ export default function ProPage() {
           <div className="max-w-4xl mx-auto text-center relative z-10">
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-glacier/10 border border-glacier/20 rounded-full text-glacier text-xs font-black uppercase tracking-[0.2em] mb-8 animate-in fade-in slide-in-from-bottom-4 duration-1000">
               <Crown className="w-3.5 h-3.5" />
-              {isLimitedOffer ? "Offre de Lancement" : "L'expérience Ultime"}
+              L&apos;expérience Ultime
             </div>
             <h1 className="text-5xl md:text-7xl font-black text-white mb-8 tracking-tighter leading-[1.1]">
               Propulsez vos ventes avec <span className="text-glacier">Way Market Pro</span>
             </h1>
-            
-            {isLimitedOffer && (
-              <div className="max-w-md mx-auto mb-10 p-1 bg-white/5 rounded-2xl border border-white/10 backdrop-blur-sm">
-                <div className="px-6 py-4">
-                  <div className="flex justify-between items-end mb-2">
-                    <span className="text-glacier text-[10px] font-black uppercase tracking-widest text-shadow-sm shadow-glacier/20 leading-none">
-                      Gratuit pour les 1000 premiers
-                    </span>
-                    <span className="text-white text-sm font-bold leading-none">{userCount} / 1000</span>
-                  </div>
-                  <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
-                    <div 
-                      className="h-full bg-glacier transition-all duration-1000 ease-out shadow-[0_0_10px_rgba(130,200,255,0.5)]"
-                      style={{ width: `${Math.min((userCount / 1000) * 100, 100)}%` }}
-                    ></div>
-                  </div>
-                </div>
-              </div>
-            )}
 
             <p className="text-xl text-slate-400 mb-12 max-w-2xl mx-auto font-medium">
               Rejoignez l&apos;élite des vendeurs caucasiens et bénéficiez d&apos;outils exclusifs pour transformer vos annonces en succès immédiats.
@@ -129,17 +93,17 @@ export default function ProPage() {
               <div className="bg-slate-50 p-8 md:p-14 lg:w-2/5 flex flex-col justify-center border-t lg:border-t-0 lg:border-l border-slate-100">
                 <div className="text-center">
                   <span className="text-slate-400 font-bold uppercase text-xs tracking-widest mb-2 block">
-                    {isLimitedOffer ? "Offre Spéciale" : "Abonnement Unique"}
+                    Abonnement Unique
                   </span>
                   <div className="flex items-center justify-center gap-1 mb-4">
                     <span className="text-5xl font-black text-slate-900 tracking-tighter">
-                      {isLimitedOffer ? "0.00" : "9.99"}
+                      9.99
                     </span>
                     <span className="text-2xl font-black text-slate-400">€</span>
                     <span className="text-slate-400 font-bold ml-1">/ mois</span>
                   </div>
                   <p className="text-sm text-slate-500 mb-8 px-6 italic">
-                    L&apos;abonnement PRO sera disponible très prochainement.
+                    L&apos;abonnement PRO arrive bientôt. Les membres PRO actuels conservent leurs avantages.
                   </p>
                   
                   <button 

@@ -217,4 +217,145 @@ describe('/api/messages API Route', () => {
     expect(data.conversationId).toBe('conv_retry_success');
     expect(transactionCallCount).toBe(2); // Prouve que la transaction entière a été réessayée
   });
+
+  // TEST 7 : POST avec conversationId d'un tiers non participant -> 403 Forbidden
+  it('7. POST avec conversationId d\'un tiers renvoie 403 Forbidden', async () => {
+    mockAuth.mockResolvedValue({ userId: 'user_intruder_999' });
+
+    vi.mocked(db.conversation.findUnique).mockResolvedValue({
+      id: 'conv_private_123',
+      listingId: 'listing_1',
+      buyerId: 'user_real_buyer',
+      sellerId: 'user_real_seller',
+    } as any);
+
+    const req = new Request('http://localhost:3000/api/messages', {
+      method: 'POST',
+      body: JSON.stringify({
+        conversationId: 'conv_private_123',
+        content: 'Tentative d\'intrusion',
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(403);
+    expect(data.error).toContain('Forbidden');
+  });
+
+  // TEST 8 : Réponse du vendeur dans une conversation existante -> 201 avec destinataire automatique
+  it('8. Réponse du vendeur : le destinataire est déduit comme étant l\'acheteur (201)', async () => {
+    mockAuth.mockResolvedValue({ userId: 'user_real_seller' });
+
+    vi.mocked(db.conversation.findUnique).mockResolvedValue({
+      id: 'conv_exist_123',
+      listingId: 'listing_1',
+      buyerId: 'user_real_buyer',
+      sellerId: 'user_real_seller',
+    } as any);
+
+    vi.mocked(db.$transaction).mockImplementation(async (callback: any) => {
+      const txMock = {
+        conversation: {
+          update: vi.fn(),
+        },
+        message: {
+          create: vi.fn().mockImplementation(({ data }: any) => {
+            return Promise.resolve({
+              id: 'msg_seller_reply',
+              conversationId: data.conversationId,
+              senderId: data.senderId,
+              receiverId: data.receiverId,
+              content: data.content,
+            });
+          }),
+        },
+      };
+      return callback(txMock);
+    });
+
+    const req = new Request('http://localhost:3000/api/messages', {
+      method: 'POST',
+      body: JSON.stringify({
+        conversationId: 'conv_exist_123',
+        content: 'Oui la voiture est disponible',
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(data.senderId).toBe('user_real_seller');
+    expect(data.receiverId).toBe('user_real_buyer'); // Déduit automatiquement !
+  });
+
+  // TEST 9 : receiverId falsifié dans le body d'une conversation -> ignoré au profit du vrai participant
+  it('9. receiverId falsifié dans le body : est ignoré au profit de l\'autre participant', async () => {
+    mockAuth.mockResolvedValue({ userId: 'user_real_buyer' });
+
+    vi.mocked(db.conversation.findUnique).mockResolvedValue({
+      id: 'conv_exist_123',
+      listingId: 'listing_1',
+      buyerId: 'user_real_buyer',
+      sellerId: 'user_real_seller',
+    } as any);
+
+    let recordedReceiverId: string | null = null;
+    vi.mocked(db.$transaction).mockImplementation(async (callback: any) => {
+      const txMock = {
+        conversation: {
+          update: vi.fn(),
+        },
+        message: {
+          create: vi.fn().mockImplementation(({ data }: any) => {
+            recordedReceiverId = data.receiverId;
+            return Promise.resolve({
+              id: 'msg_spoof_test',
+              ...data,
+            });
+          }),
+        },
+      };
+      return callback(txMock);
+    });
+
+    const req = new Request('http://localhost:3000/api/messages', {
+      method: 'POST',
+      body: JSON.stringify({
+        conversationId: 'conv_exist_123',
+        receiverId: 'user_hacker_impersonated', // Falsifié !
+        content: 'Test anti-spoofing',
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    expect(recordedReceiverId).toBe('user_real_seller'); // Le receiverId falsifié a été ignoré
+  });
+
+  // TEST 10 : Le vendeur tente d'initier une conversation sur sa propre annonce (sans conversationId) -> 400
+  it('10. Le vendeur ne peut pas initier une conversation à l\'envers sur sa propre annonce', async () => {
+    mockAuth.mockResolvedValue({ userId: 'user_seller_owner' });
+
+    vi.mocked(db.listing.findUnique).mockResolvedValue({
+      id: 'listing_1',
+      sellerId: 'user_seller_owner',
+    } as any);
+
+    const req = new Request('http://localhost:3000/api/messages', {
+      method: 'POST',
+      body: JSON.stringify({
+        listingId: 'listing_1',
+        content: 'Message du vendeur sans conversation existante',
+      }),
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(data.error).toContain('vendeur ne peut pas initier');
+  });
 });

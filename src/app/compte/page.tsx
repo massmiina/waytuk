@@ -148,7 +148,7 @@ export default function AccountPage() {
                     onClick={() => router.push('/pro')}
                     className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-8 py-4 bg-emerald text-white rounded-2xl font-black uppercase text-[10px] tracking-widest hover:bg-emerald-hover transition shadow-neon hover:shadow-neon-hover active:scale-95"
                   >
-                    <span>{userCount < 1000 ? '⭐ Offre PRO (Gratuit)' : 'Devenir Pro'}</span>
+                    <span>Devenir Pro</span>
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
