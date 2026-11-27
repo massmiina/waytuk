@@ -205,7 +205,7 @@ export async function POST(request: Request) {
     return NextResponse.json(createdMessage, { status: 201 });
   } catch (error: any) {
     console.error('Message POST Error:', error);
-    return NextResponse.json({ error: 'Erreur lors de l\'envoi du message', details: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Erreur lors de l\'envoi du message' }, { status: 500 });
   }
 }
 

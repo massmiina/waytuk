@@ -212,8 +212,7 @@ export async function POST(request: Request) {
   } catch (error: any) {
     console.error('Listings POST Error:', error);
     return NextResponse.json({ 
-      error: 'Erreur interne du serveur lors de la publication.',
-      details: error.message 
+      error: 'Erreur interne du serveur lors de la publication.' 
     }, { status: 500 });
   }
 }

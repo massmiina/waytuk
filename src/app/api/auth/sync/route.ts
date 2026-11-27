@@ -86,8 +86,7 @@ export async function POST(request: Request) {
     }
     console.error('❌ [Auth Sync] Erreur critique lors de la synchronisation:', error);
     return NextResponse.json({ 
-      error: 'Échec de synchronisation', 
-      details: error.message || 'Erreur base de données'
+      error: 'Échec de synchronisation' 
     }, { status: 500 });
   }
 }
