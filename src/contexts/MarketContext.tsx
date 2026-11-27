@@ -144,7 +144,7 @@ interface MarketContextType {
   toggleFavorite: (listingId: string) => Promise<void>;
   messages: Message[];
   conversations: Conversation[];
-  sendMessage: (listingId: string, receiverId: string, content: string) => Promise<void>;
+  sendMessage: (listingId: string, receiverId: string, content: string, conversationId?: string) => Promise<void>;
   markMessagesAsRead: (conversationId: string) => Promise<void>;
   fetchMessagesForConversation: (conversationId: string) => Promise<Message[]>;
   metadata: { total: number; page: number; limit: number; hasMore: boolean };
@@ -385,13 +385,22 @@ export const MarketProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const sendMessage = async (listingId: string, receiverId: string, content: string) => {
+  const sendMessage = async (listingId: string, receiverId: string, content: string, conversationId?: string) => {
     if (!currentUser) return;
     try {
+      const body: { listingId: string; senderId: string; receiverId: string; content: string; conversationId?: string } = {
+        listingId,
+        senderId: currentUser.id,
+        receiverId,
+        content
+      };
+      if (conversationId) {
+        body.conversationId = conversationId;
+      }
       const res = await fetch('/api/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ listingId, senderId: currentUser.id, receiverId, content })
+        body: JSON.stringify(body)
       });
       
       if (res.ok) {

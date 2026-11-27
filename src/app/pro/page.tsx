@@ -97,7 +97,7 @@ export default function ProPage() {
                   </span>
                   <div className="flex items-center justify-center gap-1 mb-4">
                     <span className="text-5xl font-black text-slate-900 tracking-tighter">
-                      9.99
+                      19.99
                     </span>
                     <span className="text-2xl font-black text-slate-400">€</span>
                     <span className="text-slate-400 font-bold ml-1">/ mois</span>

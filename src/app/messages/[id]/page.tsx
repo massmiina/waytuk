@@ -70,7 +70,8 @@ export default function ChatPage({ params }: { params: Promise<{ id: string }> }
       await sendMessage(
         conversation.listingId,
         conversation.otherUserId,
-        text
+        text,
+        conversation.id
       );
       const msgs = await fetchMessagesForConversation(resolvedParams.id);
       setMessages(msgs);
