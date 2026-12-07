@@ -1,17 +1,19 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { auth } from '@clerk/nextjs/server';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
+    // 1. Authentification obligatoire via Clerk (protection stricte des données privées RGPD)
+    const { userId } = await auth();
 
     if (!userId) {
-      return NextResponse.json({ error: 'User ID required' }, { status: 400 });
+      return NextResponse.json({ error: 'Unauthorized: Connexion requise' }, { status: 401 });
     }
 
+    // 2. Récupération EXCLUSIVE des conversations auxquelles l'utilisateur connecté participe
     const conversations = await db.conversation.findMany({
       where: {
         OR: [

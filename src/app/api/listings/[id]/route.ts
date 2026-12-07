@@ -21,6 +21,22 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     
     if (!listing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+    // Si l'annonce n'est pas ACTIVE (ex: PENDING_REVIEW, SUSPENDED),
+    // elle n'est visible que par son propriétaire ou par un administrateur
+    if (listing.status !== 'ACTIVE') {
+      const { userId: authUserId } = getAuth(request as any);
+      if (!authUserId) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      }
+      const isOwner = listing.sellerId === authUserId;
+      const user = await db.user.findUnique({ where: { id: authUserId }, select: { role: true } });
+      const isAdmin = user?.role === 'ADMIN';
+
+      if (!isOwner && !isAdmin) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      }
+    }
+
     return NextResponse.json({
       ...listing,
       images: JSON.parse(listing.images),

@@ -12,7 +12,6 @@ import { CAR_DATA, FUEL_TYPES, GEARBOX_TYPES, COLORS, CLOTHING_SIZES } from '@/l
 export default function Home() {
   const { listings, isLoading, metadata, fetchMoreListings, currentUser } = useMarket();
   const [userCount, setUserCount] = useState<number>(0);
-  const [showOffer, setShowOffer] = useState(false);
   const [isMoreLoading, setIsMoreLoading] = useState(false);
   const [activeCategory, setActiveCategory] = useState<Category | 'Toutes'>('Toutes');
   
@@ -21,9 +20,8 @@ export default function Home() {
       .then(res => res.json())
       .then(data => {
         setUserCount(data.count || 0);
-        setShowOffer(data.count < 1000);
       })
-      .catch(() => setShowOffer(false));
+      .catch(() => {});
   }, []);
 
   const handleLoadMore = async () => {

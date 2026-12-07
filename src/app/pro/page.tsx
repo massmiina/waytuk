@@ -1,102 +1,16 @@
 'use client';
 
 import React from 'react';
-import { useMarket } from '@/contexts/MarketContext';
 import { 
   Shield, 
   Image as ImageIcon, 
   Zap, 
-  Star, 
-  ChevronRight, 
   Check,
   Crown,
-  TrendingUp,
-  Layout
+  TrendingUp
 } from 'lucide-react';
-import Link from 'next/link';
 
 export default function ProPage() {
-  const { currentUser, isLoading: isProfileLoading } = useMarket();
-  const [userCount, setUserCount] = React.useState<number>(0);
-  const [isLimitedOffer, setIsLimitedOffer] = React.useState(true);
-  const [isLoading, setIsLoading] = React.useState(false);
-
-  React.useEffect(() => {
-    fetch('/api/stats/user-count')
-      .then(res => res.json())
-      .then(data => {
-        const count = typeof data.count === 'number' ? data.count : 0;
-        setUserCount(count);
-        setIsLimitedOffer(count < 1000);
-      })
-      .catch(() => {
-        // Fallback to local default (true) if count fetch fails
-        setIsLimitedOffer(true);
-      });
-  }, []);
-
-  const handleSubscribe = async () => {
-    if (!currentUser) {
-      alert("Veuillez vous connecter pour activer le mode Pro.");
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const callSubscribe = async () => {
-        const res = await fetch('/api/user/subscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            userId: currentUser.id,
-            email: currentUser.email,
-            name: currentUser.name
-          })
-        });
-        if (res.ok) {
-          window.location.href = '/compte?success=pro_activated';
-        } else {
-          const data = await res.json();
-          alert(`Erreur: ${data.error || "L'activation a échoué"}`);
-        }
-      };
-
-      // Logic toggle based on user count
-      if (isLimitedOffer) {
-        await callSubscribe();
-      } else {
-        const res = await fetch('/api/checkout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            userId: currentUser.id,
-            email: currentUser.email,
-            name: currentUser.name
-          })
-        });
-        
-        const data = await res.json();
-
-        if (res.ok) {
-          window.location.href = data.url;
-        } else {
-          // If the server says it's actually free, then do the free activation!
-          if (data.error && data.error.includes('gratuit')) {
-            console.log("Redirecting to free activation as per server instruction...");
-            await callSubscribe();
-          } else {
-            alert(`Erreur Stripe: ${data.error || "Impossible d'ouvrir le paiement"}`);
-          }
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      alert("Une erreur est survenue. Veuillez réessayer.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-background flex flex-col">
       
@@ -112,30 +26,11 @@ export default function ProPage() {
           <div className="max-w-4xl mx-auto text-center relative z-10">
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-glacier/10 border border-glacier/20 rounded-full text-glacier text-xs font-black uppercase tracking-[0.2em] mb-8 animate-in fade-in slide-in-from-bottom-4 duration-1000">
               <Crown className="w-3.5 h-3.5" />
-              {isLimitedOffer ? "Offre de Lancement" : "L'expérience Ultime"}
+              L&apos;expérience Ultime
             </div>
             <h1 className="text-5xl md:text-7xl font-black text-white mb-8 tracking-tighter leading-[1.1]">
               Propulsez vos ventes avec <span className="text-glacier">Way Market Pro</span>
             </h1>
-            
-            {isLimitedOffer && (
-              <div className="max-w-md mx-auto mb-10 p-1 bg-white/5 rounded-2xl border border-white/10 backdrop-blur-sm">
-                <div className="px-6 py-4">
-                  <div className="flex justify-between items-end mb-2">
-                    <span className="text-glacier text-[10px] font-black uppercase tracking-widest text-shadow-sm shadow-glacier/20 leading-none">
-                      Gratuit pour les 1000 premiers
-                    </span>
-                    <span className="text-white text-sm font-bold leading-none">{userCount} / 1000</span>
-                  </div>
-                  <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
-                    <div 
-                      className="h-full bg-glacier transition-all duration-1000 ease-out shadow-[0_0_10px_rgba(130,200,255,0.5)]"
-                      style={{ width: `${Math.min((userCount / 1000) * 100, 100)}%` }}
-                    ></div>
-                  </div>
-                </div>
-              </div>
-            )}
 
             <p className="text-xl text-slate-400 mb-12 max-w-2xl mx-auto font-medium">
               Rejoignez l&apos;élite des vendeurs caucasiens et bénéficiez d&apos;outils exclusifs pour transformer vos annonces en succès immédiats.
@@ -198,36 +93,24 @@ export default function ProPage() {
               <div className="bg-slate-50 p-8 md:p-14 lg:w-2/5 flex flex-col justify-center border-t lg:border-t-0 lg:border-l border-slate-100">
                 <div className="text-center">
                   <span className="text-slate-400 font-bold uppercase text-xs tracking-widest mb-2 block">
-                    {isLimitedOffer ? "Offre Spéciale" : "Abonnement Unique"}
+                    Abonnement Unique
                   </span>
                   <div className="flex items-center justify-center gap-1 mb-4">
                     <span className="text-5xl font-black text-slate-900 tracking-tighter">
-                      {isLimitedOffer ? "0.00" : "9.99"}
+                      19.99
                     </span>
                     <span className="text-2xl font-black text-slate-400">€</span>
                     <span className="text-slate-400 font-bold ml-1">/ mois</span>
                   </div>
                   <p className="text-sm text-slate-500 mb-8 px-6 italic">
-                    {isLimitedOffer 
-                      ? "Gratuit pour les 1000 premiers membres. Profitez-en !" 
-                      : "Annulable à tout moment. Sans engagement longue durée."}
+                    L&apos;abonnement PRO arrive bientôt. Les membres PRO actuels conservent leurs avantages.
                   </p>
                   
                   <button 
-                    onClick={handleSubscribe}
-                    disabled={isLoading || isProfileLoading}
-                    className={`w-full py-5 rounded-2xl font-black uppercase text-xs tracking-[0.2em] shadow-xl transition-all duration-300 transform active:scale-95 flex items-center justify-center gap-3 ${
-                      (isLoading || isProfileLoading) ? 'bg-slate-400 cursor-not-allowed' : 'bg-glacier text-white shadow-glacier/25 hover:bg-slate-900 hover:shadow-slate-900/20'
-                    }`}
+                    disabled={true}
+                    className="w-full py-5 rounded-2xl font-black uppercase text-xs tracking-[0.2em] shadow-lg bg-slate-200 text-slate-500 cursor-not-allowed flex items-center justify-center gap-3"
                   >
-                    {(isLoading || isProfileLoading) ? (
-                      <>
-                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                        <span>{isProfileLoading ? "Chargement du profil..." : "Activation..."}</span>
-                      </>
-                    ) : (
-                      isLimitedOffer ? "Activer mon offre Pro" : "Passer au Pro maintenant"
-                    )}
+                    Abonnement PRO bientôt disponible
                   </button>
                   
                   <div className="mt-6 flex flex-col gap-3">
